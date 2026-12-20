@@ -127,6 +127,8 @@ class AccountBudgetView(ProtocolModel):
     """The monthly Vibe Code allowance, from ``/v1/billing/budget``."""
 
     usage_percentage: float
+    # The allowance's value in euros, which the client reads as the plan's budget.
+    initial_budget: float | None = None
     reset_at: str | None = None
     # Usage past 100% is billed instead of paused.
     payg_enabled: bool = False

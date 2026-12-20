@@ -769,6 +769,7 @@ def _budget_view(reads: BillingRead) -> AccountBudgetView | None:
         payg = reads.subscription.vibe_payg_enabled
     return AccountBudgetView(
         usage_percentage=max(0.0, detail.usage_percentage),
+        initial_budget=detail.initial_budget,
         reset_at=detail.reset_at,
         payg_enabled=bool(payg),
     )

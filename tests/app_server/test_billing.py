@@ -262,7 +262,9 @@ async def test_a_vibe_key_carries_its_monthly_usage() -> None:
 
     view = await controller.read()
 
-    assert view.budget == AccountBudgetView(usage_percentage=64.0, payg_enabled=True)
+    assert view.budget == AccountBudgetView(
+        usage_percentage=64.0, initial_budget=300.0, payg_enabled=True
+    )
     [(api_base, credentials, with_budget)] = gateway.calls
     assert (api_base, with_budget) == ("https://api.mistral.ai/v1", True)
     assert await _sent_bearer(credentials, api_base) == "Bearer mock"
@@ -299,9 +301,14 @@ async def test_another_model_keeps_the_plan_title_but_never_asks_for_the_budget(
         (_budget(10.0, initial=0.0), None),
         (
             _budget(-3.0, payg=True),
-            AccountBudgetView(usage_percentage=0.0, payg_enabled=True),
+            AccountBudgetView(
+                usage_percentage=0.0, initial_budget=300.0, payg_enabled=True
+            ),
         ),
-        (_budget(130.0, payg=False), AccountBudgetView(usage_percentage=130.0)),
+        (
+            _budget(130.0, payg=False),
+            AccountBudgetView(usage_percentage=130.0, initial_budget=300.0),
+        ),
     ],
 )
 async def test_a_budget_shows_only_when_vibe_has_an_allowance(

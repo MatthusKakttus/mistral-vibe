@@ -9,7 +9,7 @@ use crate::app::App;
 use crate::clock;
 use crate::post_ready::{self, AccountReads};
 use crate::server::Client;
-use crate::ui::footer_gauge::Usage;
+use crate::ui::footer_gauge::{Currency, Spend, Usage};
 
 /// Turns closer together than this share one account read.
 const REFRESH_EVERY: Duration = Duration::from_secs(60);
@@ -50,13 +50,25 @@ fn vibe_key(app: &App) -> bool {
 /// The monthly Vibe Code usage in an `account/read`; `None` without a budget.
 pub fn usage(account: &Value) -> Option<Usage> {
     let budget = account.get("budget")?;
+    let percent = budget.get("usagePercentage")?.as_f64()?;
     Some(Usage {
-        percent: budget.get("usagePercentage")?.as_f64()?,
+        percent,
         payg: budget.get("paygEnabled").and_then(Value::as_bool) == Some(true),
         elapsed: budget
             .get("resetAt")
             .and_then(Value::as_str)
             .and_then(|reset_at| month_elapsed(reset_at, clock::unix_now_seconds())),
+        spend: spend(budget, percent),
+    })
+}
+
+/// What the share of the monthly allowance used so far costs, out of the plan's budget in euros.
+fn spend(budget: &Value, percent: f64) -> Option<Spend> {
+    let plan = budget.get("initialBudget")?.as_f64()?;
+    Some(Spend {
+        used: plan * percent / 100.0,
+        budget: plan,
+        currency: Currency::Eur,
     })
 }
 

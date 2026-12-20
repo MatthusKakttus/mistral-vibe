@@ -82,6 +82,7 @@ fn the_usage_gauge_never_hides_so_its_navigation_letter_always_lands() {
                 percent: 42.0,
                 payg: true,
                 elapsed: None,
+                spend: None,
             }),
             weekly: None,
         });

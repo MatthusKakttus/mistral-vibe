@@ -3,7 +3,7 @@
 use serde_json::{json, Value};
 use vibe_rs::app::App;
 use vibe_rs::post_ready::AccountReads;
-use vibe_rs::ui::footer_gauge::{bar, level, Usage};
+use vibe_rs::ui::footer_gauge::{bar, level, Currency, Spend, Usage};
 use vibe_rs::ui::theme;
 use vibe_rs::usage_gauge;
 
@@ -57,6 +57,7 @@ fn the_usage_reads_from_the_account_budget() {
             percent,
             payg,
             elapsed: None,
+            spend: None,
         })
     };
 
@@ -66,6 +67,36 @@ fn the_usage_reads_from_the_account_budget() {
     assert_eq!(usage_gauge::usage(&partial), usage(40.0, false));
     let spent = account(json!({ "usagePercentage": 100, "paygEnabled": true }));
     assert_eq!(usage_gauge::usage(&spent), usage(100.0, true));
+    // A plan budget reads as the share of it the allowance used so far costs, in euros.
+    let plan = account(json!({ "usagePercentage": 50.0, "initialBudget": 127.5 }));
+    assert_eq!(
+        usage_gauge::usage(&plan).and_then(|usage| usage.spend),
+        Some(Spend {
+            used: 63.75,
+            budget: 127.5,
+            currency: Currency::Eur,
+        })
+    );
+}
+
+#[test]
+fn the_usage_gauge_reads_what_it_spent_of_the_plan_budget_before_the_bar() {
+    let mut app = app(json!({
+        "usagePercentage": 27.3738616,
+        "initialBudget": 127.5,
+        "paygEnabled": false,
+    }));
+
+    let row = bottom_bar_row(&mut app, 120);
+
+    assert!(
+        row.contains("€34.9/€127.5 · usage █▋     27% · ctx "),
+        "{row:?}"
+    );
+    assert!(
+        !bottom_bar_row(&mut app, 40).contains('€'),
+        "a level keeps no amounts"
+    );
 }
 
 #[test]

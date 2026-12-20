@@ -4,7 +4,7 @@ use serde_json::Value;
 
 use crate::app::App;
 use crate::clock;
-use crate::ui::footer_gauge::Usage;
+use crate::ui::footer_gauge::{Currency, Spend, Usage};
 use crate::ui_event::UiEvent;
 
 /// The billing endpoint and the env var holding the key that authorizes it.
@@ -12,6 +12,8 @@ const URL: &str = "https://api.deeprelay.ai/v1/billing/subscription";
 const KEY_ENV: &str = "DEEPRELAY_API_KEY";
 /// The provider whose models bill the plan, named `deeprelay/<model>`.
 const PROVIDER: &str = "deeprelay/";
+/// A dollar is a hundred million of the micro-cents the billing reads count.
+const MICRO_CENTS: f64 = 100_000_000.0;
 
 /// One read of the plan's weekly allowance, for the model and turn phase it was read under;
 /// `percent` is absent when the read failed, so a broken key is asked once per phase, not
@@ -21,6 +23,8 @@ pub struct Weekly {
     pub percent: Option<f64>,
     /// How far the week had run when it was read, to mark the bar's track.
     pub elapsed: Option<f64>,
+    /// What the plan cost so far, against the same cost at a full week.
+    pub spend: Option<Spend>,
     /// Whether a turn was running when it was read, so a turn's start and end each re-read.
     pub generating: bool,
 }
@@ -35,6 +39,7 @@ pub fn gauge(app: &App) -> Option<Usage> {
         percent: weekly.percent?,
         payg: false,
         elapsed: weekly.elapsed,
+        spend: weekly.spend,
     })
 }
 
@@ -63,8 +68,26 @@ pub fn week_elapsed(subscription: &Value, now: f64) -> Option<f64> {
     crate::utils::datetime::elapsed_percent(start, end, now)
 }
 
-/// The response's weekly percentage and how far its week has run.
-async fn fetch(client: &reqwest::Client, key: &str) -> Option<(f64, Option<f64>)> {
+/// What the plan cost so far, and what a full week of its allowance would cost at the same rate.
+pub fn spend(subscription: &Value) -> Option<Spend> {
+    let micro_cents = subscription.pointer("/usage/cost_micro_cents")?.as_f64()?;
+    let weekly = subscription
+        .pointer("/usage/weekly_weighted_input_tokens")?
+        .as_f64()?;
+    let monthly = subscription
+        .pointer("/quota/input_tokens_monthly")?
+        .as_f64()?;
+    let allowance = monthly / 4.0;
+    let budget = (weekly > 0.0).then(|| allowance * micro_cents / weekly)?;
+    Some(Spend {
+        used: micro_cents / MICRO_CENTS,
+        budget: budget / MICRO_CENTS,
+        currency: Currency::Usd,
+    })
+}
+
+/// The response's weekly percentage, how far its week has run, and what it cost.
+async fn fetch(client: &reqwest::Client, key: &str) -> Option<(f64, Option<f64>, Option<Spend>)> {
     let subscription: Value = client
         .get(URL)
         .bearer_auth(key)
@@ -76,7 +99,7 @@ async fn fetch(client: &reqwest::Client, key: &str) -> Option<(f64, Option<f64>)
         .ok()?;
     let percent = percent(&subscription)?;
     let elapsed = week_elapsed(&subscription, clock::unix_now_seconds());
-    Some((percent, elapsed))
+    Some((percent, elapsed, spend(&subscription)))
 }
 
 /// Whether this frame owes a read: the model bills the plan, and the last read describes
@@ -109,12 +132,16 @@ pub fn follow(app: &mut App) {
         if read.is_none() {
             tracing::warn!("Weekly quota read failed for {model}");
         }
-        let (percent, elapsed) = read.unzip();
+        let (percent, elapsed, spend) = match read {
+            Some((percent, elapsed, spend)) => (Some(percent), elapsed, spend),
+            None => (None, None, None),
+        };
         let _ = tx
             .send(UiEvent::Weekly(Weekly {
                 model,
                 percent,
-                elapsed: elapsed.flatten(),
+                elapsed,
+                spend,
                 generating,
             }))
             .await;

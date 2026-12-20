@@ -21,6 +21,32 @@ pub struct Usage {
     /// How much of the billing period before its reset has passed, in percent; `None` without
     /// a period to mark.
     pub elapsed: Option<f64>,
+    /// What the plan cost so far, against its budget; `None` when the read carries neither.
+    pub spend: Option<Spend>,
+}
+
+/// The plan's billing currency.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Currency {
+    Eur,
+    Usd,
+}
+
+impl Currency {
+    fn symbol(self) -> &'static str {
+        match self {
+            Currency::Eur => "€",
+            Currency::Usd => "$",
+        }
+    }
+}
+
+/// An amount spent against a plan's budget, in the plan's currency.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Spend {
+    pub used: f64,
+    pub budget: f64,
+    pub currency: Currency,
 }
 
 /// A fill on a track `cells` wide, eighth-cell precise; any use lights a step and only 100% fills it.
@@ -86,6 +112,24 @@ fn spent_label(percent: f64) -> String {
     format!("{}%", percent.max(0.0).floor() as u64)
 }
 
+/// `€34.9/€127.5`, `$0.03/$8.58`: the amount used over the plan's budget.
+fn spend_label(
+    Spend {
+        used,
+        budget,
+        currency,
+    }: Spend,
+) -> String {
+    let symbol = currency.symbol();
+    format!("{symbol}{}/{symbol}{}", amount(used), amount(budget))
+}
+
+/// Two decimals at most, so whole amounts read whole: `34.9`, `127.5`, `300`.
+fn amount(value: f64) -> String {
+    let text = format!("{value:.2}");
+    text.trim_end_matches('0').trim_end_matches('.').to_owned()
+}
+
 /// `ctx ▍      23k/600k`, `ctx ▁ 4%`, then `ctx ▁`; `ctx –/600k` then `ctx –`
 /// twice while `unmeasured`, one form per narrowing step; absent while `max == 0`.
 pub fn context_forms((current, max): (u64, u64), unmeasured: bool) -> Vec<Form> {
@@ -148,6 +192,7 @@ fn percent_forms(
         percent,
         payg,
         elapsed,
+        spend,
     }: Usage,
     tone: Tone,
 ) -> Vec<Form> {
@@ -164,7 +209,7 @@ fn percent_forms(
         Some(elapsed) => timed_bar(percent, elapsed, tone),
         None => vec![(bar(percent, BAR_CELLS).0, tone)],
     };
-    [
+    let mut forms: Vec<Form> = [
         (wide, true),
         (vec![(level(percent).0, tone)], true),
         (vec![(level(percent).0, tone)], false),
@@ -176,5 +221,10 @@ fn percent_forms(
         form.extend(tail(pct));
         form
     })
-    .collect()
+    .collect();
+    // The amounts lead the widest form alone: narrowing drops them before the numbers.
+    if let (Some(spend), Some(wide)) = (spend, forms.first_mut()) {
+        wide.insert(0, (format!("{} · ", spend_label(spend)), Tone::Muted));
+    }
+    forms
 }

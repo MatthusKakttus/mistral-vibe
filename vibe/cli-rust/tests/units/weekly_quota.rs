@@ -3,6 +3,7 @@
 use serde_json::{json, Value};
 use vibe_rs::app::App;
 use vibe_rs::post_ready::AccountReads;
+use vibe_rs::ui::footer_gauge::{Currency, Spend};
 use vibe_rs::weekly_quota::{self, Weekly};
 
 use crate::support::bottom_bar_row;
@@ -23,6 +24,7 @@ fn app(percent: Option<f64>) -> App {
         model: MODEL.into(),
         percent: Some(percent),
         elapsed: None,
+        spend: None,
         generating: false,
     });
     app
@@ -175,6 +177,7 @@ fn the_weekly_gauge_carries_the_part_of_its_week_already_gone() {
         model: MODEL.into(),
         percent: Some(40.0),
         elapsed: Some(50.0),
+        spend: None,
         generating: false,
     });
 
@@ -206,6 +209,7 @@ fn a_read_is_stale_at_a_turn_start_and_its_end_and_for_a_new_model() {
         model: model.into(),
         percent: Some(40.0),
         elapsed: None,
+        spend: None,
         generating,
     };
     let idle = read(MODEL, false);
@@ -256,4 +260,58 @@ fn the_weekly_gauge_turns_into_a_level_then_drops_its_percentage() {
     // The context gives way before the weekly, which keeps its number a step longer.
     assert_eq!(row(30), "…/project weekly ▃ 40% · ctx ▁");
     assert_eq!(row(26), "…/project weekly ▃ · ctx ▁");
+}
+
+#[test]
+fn the_cost_reads_against_the_same_rate_at_a_full_week() {
+    let response = |cost: Value, weekly: Value| {
+        json!({
+            "quota": { "input_tokens_monthly": 500_000_000 },
+            "usage": {
+                "cost_micro_cents": cost,
+                "weekly_weighted_input_tokens": weekly,
+            },
+        })
+    };
+
+    // $0.027 spent, 397 169 of the week's 125M weighted tokens: a full week costs $8.58.
+    let spend = weekly_quota::spend(&response(json!(2_727_228), json!(397_169))).expect("spend");
+    assert_eq!(spend.currency, Currency::Usd);
+    assert!((spend.used - 0.027_272_28).abs() < 1e-9, "{}", spend.used);
+    assert!((spend.budget - 8.583_335).abs() < 1e-5, "{}", spend.budget);
+    assert_eq!(
+        weekly_quota::spend(&response(json!(2_727_228), json!(0))),
+        None,
+        "nothing used, no rate to project: no budget to read against"
+    );
+    assert_eq!(
+        weekly_quota::spend(&json!({ "usage": { "weekly_weighted_input_tokens": 1.0 } })),
+        None
+    );
+}
+
+#[test]
+fn the_weekly_gauge_reads_its_cost_before_the_bar_and_drops_it_when_narrow() {
+    let mut app = app(Some(0.030_335));
+    app.weekly = Some(Weekly {
+        model: MODEL.into(),
+        percent: Some(0.030_335),
+        elapsed: None,
+        spend: Some(Spend {
+            used: 0.027_272_28,
+            budget: 8.583_335,
+            currency: Currency::Usd,
+        }),
+        generating: false,
+    });
+
+    let row = bottom_bar_row(&mut app, 120);
+    assert!(
+        row.ends_with("$0.03/$8.58 · weekly ▏      0% · ctx ▎      23k/600k"),
+        "{row:?}"
+    );
+    assert!(
+        !bottom_bar_row(&mut app, 40).contains('$'),
+        "a level keeps no amounts"
+    );
 }
