@@ -221,6 +221,14 @@ pub fn gauge_track() -> Color {
         (false, _) => blend(background(), auto_contrast(), 0.22),
     }
 }
+/// The share of the usage track the month has already used up: a step past the track toward the text.
+pub fn gauge_lapsed() -> Color {
+    match (is_ansi(), is_dark()) {
+        (true, true) => Color::Gray,
+        (true, false) => Color::DarkGray,
+        (false, _) => blend(background(), auto_contrast(), 0.40),
+    }
+}
 
 /// Scrollbar thumb: a neutral gray, see `registry::ALL`.
 pub fn scrollbar() -> Color {

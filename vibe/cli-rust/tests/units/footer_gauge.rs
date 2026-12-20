@@ -52,7 +52,13 @@ fn a_level_rises_from_the_bottom_and_is_empty_only_at_zero() {
 #[test]
 fn the_usage_reads_from_the_account_budget() {
     let account = |budget: Value| json!({ "budget": budget });
-    let usage = |percent, payg| Some(Usage { percent, payg });
+    let usage = |percent, payg| {
+        Some(Usage {
+            percent,
+            payg,
+            elapsed: None,
+        })
+    };
 
     assert_eq!(usage_gauge::usage(&json!({ "status": "ready" })), None);
     assert_eq!(usage_gauge::usage(&account(Value::Null)), None);
@@ -201,4 +207,15 @@ fn the_fills_paint_on_their_track_and_the_labels_stay_muted() {
     assert_eq!(style(ctx + 5).bg, Some(theme::gauge_track()), "the track");
     assert_eq!(at("usage"), at("/tmp/project"));
     assert_eq!(at("95%"), at("/tmp/project"));
+}
+
+#[test]
+fn the_month_marker_counts_from_the_same_day_a_month_before_the_reset() {
+    use vibe_rs::usage_gauge::month_elapsed;
+    // 2026-12-01T00:00Z → 2027-01-01T00:00Z; 2026-12-16T12:00Z is halfway.
+    let half = month_elapsed("2027-01-01T00:00:00Z", 1_797_422_400.0).unwrap();
+    assert!((half - 50.0).abs() < 0.01, "{half}");
+    // A reset on 31 March starts on the last day of February.
+    let start = month_elapsed("2027-03-31T00:00:00Z", 1_803_772_800.0).unwrap();
+    assert_eq!(start, 0.0);
 }

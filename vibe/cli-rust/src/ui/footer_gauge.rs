@@ -18,6 +18,8 @@ pub struct Usage {
     pub percent: f64,
     /// Usage past 100% is billed instead of paused.
     pub payg: bool,
+    /// How much of the month before the reset has passed, in percent; `None` without a reset date.
+    pub elapsed: Option<f64>,
 }
 
 /// A fill on a track `cells` wide, eighth-cell precise; any use lights a step and only 100% fills it.
@@ -61,6 +63,19 @@ fn bar_cells(steps: usize, cells: usize) -> String {
     text
 }
 
+/// The usage bar with its track darker across the cells of the month already gone.
+fn timed_bar(percent: f64, elapsed: f64, tone: Tone) -> Form {
+    let (text, _) = bar(percent, BAR_CELLS);
+    let lapsed = (elapsed.clamp(0.0, 100.0) / 100.0 * BAR_CELLS as f64).round() as usize;
+    text.chars()
+        .enumerate()
+        .map(|(cell, ch)| {
+            let tone = if cell < lapsed { tone.lapsed() } else { tone };
+            (ch.to_string(), tone)
+        })
+        .collect()
+}
+
 fn percent_label(percent: f64) -> String {
     format!("{}%", percent.max(0.0).round() as u64)
 }
@@ -101,7 +116,7 @@ pub fn context_forms((current, max): (u64, u64), unmeasured: bool) -> Vec<Form> 
 }
 
 /// The usage fill's tone: it warns, then alarms, as the allowance runs out without pay-as-you-go.
-pub fn usage_tone(Usage { percent, payg }: Usage) -> Tone {
+pub fn usage_tone(Usage { percent, payg, .. }: Usage) -> Tone {
     match percent {
         _ if payg => Tone::Gauge,
         p if p >= ALARM_AT => Tone::GaugeAlarm,
@@ -126,7 +141,15 @@ pub fn weekly_forms(usage: Option<Usage>) -> Vec<Form> {
 }
 
 /// A gauge in the usage shape: its `label`, a bar, a level, then a level without its percentage.
-fn percent_forms(label: &'static str, Usage { percent, payg }: Usage, tone: Tone) -> Vec<Form> {
+fn percent_forms(
+    label: &'static str,
+    Usage {
+        percent,
+        payg,
+        elapsed,
+    }: Usage,
+    tone: Tone,
+) -> Vec<Form> {
     let label = || (format!("{label} "), Tone::Muted);
     let tail = |pct: bool| {
         let parts = [
@@ -136,17 +159,21 @@ fn percent_forms(label: &'static str, Usage { percent, payg }: Usage, tone: Tone
         let text = parts.into_iter().flatten().collect::<Vec<_>>().join(" · ");
         (!text.is_empty()).then(|| (format!(" {text}"), Tone::Muted))
     };
+    let wide = match elapsed {
+        Some(elapsed) => timed_bar(percent, elapsed, tone),
+        None => vec![(bar(percent, BAR_CELLS).0, tone)],
+    };
     [
-        (bar(percent, BAR_CELLS), true),
-        (level(percent), true),
-        (level(percent), false),
+        (wide, true),
+        (vec![(level(percent).0, tone)], true),
+        (vec![(level(percent).0, tone)], false),
     ]
     .into_iter()
-    .map(|((gauge, _), pct)| {
-        [Some(label()), Some((gauge, tone)), tail(pct)]
-            .into_iter()
-            .flatten()
-            .collect()
+    .map(|(gauge, pct)| {
+        let mut form = vec![label()];
+        form.extend(gauge);
+        form.extend(tail(pct));
+        form
     })
     .collect()
 }

@@ -31,6 +31,8 @@ pub fn gauge(app: &App) -> Option<Usage> {
     Some(Usage {
         percent: weekly.percent?,
         payg: false,
+        // A weekly allowance resets every week: no month to mark.
+        elapsed: None,
     })
 }
 

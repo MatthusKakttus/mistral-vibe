@@ -81,6 +81,7 @@ fn the_usage_gauge_never_hides_so_its_navigation_letter_always_lands() {
             usage: Some(Usage {
                 percent: 42.0,
                 payg: true,
+                elapsed: None,
             }),
             weekly: None,
         });

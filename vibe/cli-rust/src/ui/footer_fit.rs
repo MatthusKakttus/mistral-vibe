@@ -18,6 +18,22 @@ pub enum Tone {
     Gauge,
     GaugeWarn,
     GaugeAlarm,
+    /// The same fills on the part of the track the month has already used up.
+    GaugeLapsed,
+    GaugeWarnLapsed,
+    GaugeAlarmLapsed,
+}
+
+impl Tone {
+    /// This gauge tone on the darker, elapsed part of the track.
+    pub fn lapsed(self) -> Self {
+        match self {
+            Tone::Gauge => Tone::GaugeLapsed,
+            Tone::GaugeWarn => Tone::GaugeWarnLapsed,
+            Tone::GaugeAlarm => Tone::GaugeAlarmLapsed,
+            tone => tone,
+        }
+    }
 }
 
 /// One rendering of a segment: styled parts painted side by side.

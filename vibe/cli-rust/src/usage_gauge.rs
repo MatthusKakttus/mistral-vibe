@@ -53,7 +53,27 @@ pub fn usage(account: &Value) -> Option<Usage> {
     Some(Usage {
         percent: budget.get("usagePercentage")?.as_f64()?,
         payg: budget.get("paygEnabled").and_then(Value::as_bool) == Some(true),
+        elapsed: budget
+            .get("resetAt")
+            .and_then(Value::as_str)
+            .and_then(|reset_at| month_elapsed(reset_at, clock::unix_now_seconds())),
     })
+}
+
+/// How far `now` (Unix seconds) is through the month that ends at `reset_at`, in percent.
+pub fn month_elapsed(reset_at: &str, now: f64) -> Option<f64> {
+    use time::format_description::well_known::Rfc3339;
+    use time::{Date, Month, OffsetDateTime};
+    let end = OffsetDateTime::parse(reset_at, &Rfc3339).ok()?;
+    let (year, month) = match end.month() {
+        Month::January => (end.year() - 1, Month::December),
+        month => (end.year(), month.previous()),
+    };
+    // The same day a month earlier, or that month's last day when it is shorter.
+    let day = end.day().min(month.length(year));
+    let start = end.replace_date(Date::from_calendar_date(year, month, day).ok()?);
+    let (start, end) = (start.unix_timestamp() as f64, end.unix_timestamp() as f64);
+    (end > start).then(|| ((now - start) / (end - start) * 100.0).clamp(0.0, 100.0))
 }
 
 /// Re-read a Vibe key's account after a turn, at most once a minute unless `force`d (a rate limit).

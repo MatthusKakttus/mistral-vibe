@@ -26,6 +26,7 @@ fn forty() -> Option<Usage> {
     Some(Usage {
         percent: 40.0,
         payg: false,
+        elapsed: None,
     })
 }
 

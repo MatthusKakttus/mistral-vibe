@@ -28,11 +28,18 @@ fn style(tone: Tone) -> Style {
         Tone::Gauge => gauge(theme::gauge_fill()),
         Tone::GaugeWarn => gauge(theme::warning()),
         Tone::GaugeAlarm => gauge(theme::error()),
+        Tone::GaugeLapsed => lapsed(theme::gauge_fill()),
+        Tone::GaugeWarnLapsed => lapsed(theme::warning()),
+        Tone::GaugeAlarmLapsed => lapsed(theme::error()),
     }
 }
 
 fn gauge(fill: ratatui::style::Color) -> Style {
     theme::text(fill).bg(theme::gauge_track())
+}
+
+fn lapsed(fill: ratatui::style::Color) -> Style {
+    theme::text(fill).bg(theme::gauge_lapsed())
 }
 
 /// The cells a `(from, to)` span range of a line drawn from `x` on `area`'s row covers; empty for `None`.
