@@ -184,6 +184,7 @@ pub(super) fn redraw_frame(
     ) {
         crate::artifacts::follow_session(app, client);
         crate::usage_gauge::follow_model(app, client);
+        crate::weekly_quota::follow(app);
     }
     completion_manager::sync_files(app);
     completion_manager::plugin_entries::follow(app, client);

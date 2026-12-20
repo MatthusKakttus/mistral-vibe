@@ -82,6 +82,7 @@ fn the_usage_gauge_never_hides_so_its_navigation_letter_always_lands() {
                 percent: 42.0,
                 payg: true,
             }),
+            weekly: None,
         });
 
         assert!(!fitted.usage.is_empty(), "width {width}");

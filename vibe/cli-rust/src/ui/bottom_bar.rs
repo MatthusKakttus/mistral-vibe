@@ -1,4 +1,4 @@
-//! Bottom bar: the sessions button and the cwd, which a click copies whole, on the left; usage and context gauges on the right.
+//! Bottom bar: the sessions button and the cwd, which a click copies whole, on the left; the weekly, usage and context gauges on the right.
 
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
@@ -72,6 +72,7 @@ pub fn draw(app: &mut App, f: &mut Frame, area: Rect) {
     // Navigation mode's letters lead the cwd and the gauges, when shown; the rest fits beside them.
     let letter = |chrome, shown: bool| super::rail::chrome_letter(app, chrome).filter(|_| shown);
     let usage = crate::usage_gauge::footer_usage(app);
+    let weekly = crate::weekly_quota::gauge(app);
     let cwd_letter = letter(Chrome::Cwd, quit.is_none() && path.is_some());
     let usage_letter = letter(Chrome::Usage, usage.is_some());
     let context_letter = letter(Chrome::Context, app.session.tokens.1 > 0);
@@ -87,6 +88,7 @@ pub fn draw(app: &mut App, f: &mut Frame, area: Rect) {
         context_unmeasured: app.session.context_unmeasured
             && app.subagents.viewed_subagent_id.is_none(),
         usage,
+        weekly,
     });
     let mut left = quit.map_or_else(Vec::new, |line| line.spans);
     // Each link's span range in `left` and its click action.
@@ -112,8 +114,9 @@ pub fn draw(app: &mut App, f: &mut Frame, area: Rect) {
     }
     let mut right = Vec::new();
     // Each gauge's span range in `right`, with its letter, for clicks and navigation.
-    let mut gauges = [None, None];
+    let mut gauges = [None, None, None];
     let painted = [
+        (fitted.weekly, None),
         (fitted.usage, usage_letter),
         (fitted.context, context_letter),
     ];
@@ -150,8 +153,9 @@ pub fn draw(app: &mut App, f: &mut Frame, area: Rect) {
     let right_x = area.right().saturating_sub(right_width).max(spaced);
     app.view.bottom_bar_links = link_areas(&left, area, links);
     // A click on the usage gauge opens `/usage`, one on the context gauge `/context`.
-    [app.view.footer_usage_area, app.view.footer_tokens_area] =
+    let [_, usage_area, tokens_area] =
         gauges.map(|range| span_area(&right.spans, right_x, area, range));
+    [app.view.footer_usage_area, app.view.footer_tokens_area] = [usage_area, tokens_area];
     f.render_widget(
         Paragraph::new(left),
         Rect {

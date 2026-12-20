@@ -1,4 +1,4 @@
-//! Footer gauges: the context window and the monthly Vibe Code usage, as bars on a track.
+//! Footer gauges: the context window, the monthly Vibe Code usage and a plan's weekly quota, as bars on a track.
 
 use crate::utils::text::format_compact_count;
 
@@ -112,11 +112,22 @@ pub fn usage_tone(Usage { percent, payg }: Usage) -> Tone {
 
 /// `usage ██▍    40%`, `usage ▃ 40%`, then `usage ▃`; `PAYG` follows when usage past 100% is billed.
 pub fn usage_forms(usage: Option<Usage>) -> Vec<Form> {
-    let Some(usage @ Usage { percent, payg }) = usage else {
+    let Some(usage) = usage else {
         return vec![];
     };
-    let tone = usage_tone(usage);
-    let label = || ("usage ".to_owned(), Tone::Muted);
+    percent_forms("usage", usage, usage_tone(usage))
+}
+
+/// `weekly ██▍    40%`, `weekly ▃ 40%`, then `weekly ▃`, the plan's weekly input-token allowance.
+pub fn weekly_forms(usage: Option<Usage>) -> Vec<Form> {
+    usage.map_or_else(Vec::new, |usage| {
+        percent_forms("weekly", usage, Tone::Gauge)
+    })
+}
+
+/// A gauge in the usage shape: its `label`, a bar, a level, then a level without its percentage.
+fn percent_forms(label: &'static str, Usage { percent, payg }: Usage, tone: Tone) -> Vec<Form> {
+    let label = || (format!("{label} "), Tone::Muted);
     let tail = |pct: bool| {
         let parts = [
             pct.then(|| spent_label(percent)),

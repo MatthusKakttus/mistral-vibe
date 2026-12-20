@@ -988,6 +988,8 @@ mod voice_tracking;
 mod waiting_actions;
 #[path = "units/waiting_line.rs"]
 mod waiting_line;
+#[path = "units/weekly_quota.rs"]
+mod weekly_quota;
 #[path = "units/whats_new.rs"]
 mod whats_new;
 #[path = "units/whoami.rs"]

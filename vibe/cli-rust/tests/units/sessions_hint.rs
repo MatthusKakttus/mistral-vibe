@@ -110,6 +110,7 @@ fn footer_fit_drops_lead_for_empty_cwd_and_keeps_lead_beside_a_cwd_that_fits_exa
         tokens: (0, 0),
         context_unmeasured: false,
         usage: None,
+        weekly: None,
     });
     assert!(!empty.lead, "no dangling separator when cwd is empty");
 
@@ -121,6 +122,7 @@ fn footer_fit_drops_lead_for_empty_cwd_and_keeps_lead_beside_a_cwd_that_fits_exa
         tokens: (0, 0),
         context_unmeasured: false,
         usage: None,
+        weekly: None,
     });
     assert!(exact.lead);
     assert_eq!(exact.cwd, "/a/project");

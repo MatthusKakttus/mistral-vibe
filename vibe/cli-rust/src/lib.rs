@@ -174,6 +174,7 @@ pub mod utils;
 pub mod vim;
 pub mod voice;
 pub mod voice_app;
+pub mod weekly_quota;
 pub mod whats_new;
 pub mod wide_cells;
 pub mod work;

@@ -59,6 +59,7 @@ ui_events! {
     OlderHistory(older_history::Event),
     DebugConsole(debug_console::Event),
     Account(usage_gauge::AccountRead),
+    Weekly(crate::weekly_quota::Weekly),
     CodePreview(crate::code_preview::Event),
     Loops(crate::loops::Event),
     Goal(crate::goal::Event),
@@ -117,6 +118,7 @@ pub fn apply(app: &mut App, client: &Arc<Client>, event: UiEvent) {
         UiEvent::Account(read) => {
             crate::model_picker::list_changed(app, |app| usage_gauge::apply(app, read))
         }
+        UiEvent::Weekly(weekly) => crate::weekly_quota::apply(app, weekly),
         UiEvent::CodePreview(event) => crate::code_preview::apply_event(app, event),
         UiEvent::Loops(event) => crate::loops::apply_event(app, event),
         UiEvent::Goal(event) => crate::goal::apply_event(app, event),

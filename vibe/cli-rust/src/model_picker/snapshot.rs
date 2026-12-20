@@ -25,7 +25,10 @@ pub fn apply_runtime(app: &mut App, response: &Value) {
             .find(|model| model.alias == alias)
             .map_or_else(|| alias.clone(), |model| model.display_name.clone());
         app.model_picker.models = models;
-        app.model_picker.current_model = config.active_model.map(|m| m.alias).unwrap_or_default();
+        // The configured name carries the provider (`deeprelay/<model>`), which the alias does not.
+        let active = config.active_model;
+        app.session.active_model_name = active.as_ref().and_then(|model| model.name.clone());
+        app.model_picker.current_model = active.map(|model| model.alias).unwrap_or_default();
         app.model_picker.is_pinned = config.active_model_pinned;
         app.model_picker.default_alias = alias;
     });

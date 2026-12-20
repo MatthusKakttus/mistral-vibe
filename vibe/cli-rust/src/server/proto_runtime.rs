@@ -145,6 +145,9 @@ impl Default for ConfigView {
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct ModelView {
+    /// The model's configured name, which names its provider as `<provider>/<model>`.
+    #[serde(default)]
+    pub name: Option<String>,
     pub alias: String,
     pub display_name: Option<String>,
     pub thinking: Option<String>,

@@ -3,7 +3,7 @@
 use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
 
-use super::footer_gauge::{context_forms, usage_forms, Usage};
+use super::footer_gauge::{context_forms, usage_forms, weekly_forms, Usage};
 
 /// Between the gauges.
 pub const GAUGE_SEP: &str = " · ";
@@ -25,6 +25,7 @@ pub type Form = Vec<(String, Tone)>;
 
 #[derive(Clone, Copy)]
 enum Slot {
+    Weekly,
     Usage,
     Context,
 }
@@ -33,17 +34,25 @@ impl Slot {
     /// The segment's position in `fit`'s array.
     fn index(self) -> usize {
         match self {
-            Slot::Usage => 0,
-            Slot::Context => 1,
+            Slot::Weekly => 0,
+            Slot::Usage => 1,
+            Slot::Context => 2,
         }
     }
 }
 
 /// Each step moves one segment to its next narrower form; a segment past its last form is hidden.
 /// The gauges turn from bars to one-cell levels, then lose their numbers, but never hide.
-const LADDER: [Slot; 4] = [Slot::Context, Slot::Usage, Slot::Context, Slot::Usage];
+const LADDER: [Slot; 6] = [
+    Slot::Context,
+    Slot::Weekly,
+    Slot::Usage,
+    Slot::Context,
+    Slot::Weekly,
+    Slot::Usage,
+];
 /// The steps taken before the cwd shortens: the gauges turn into levels.
-const BEFORE_CWD: usize = 2;
+const BEFORE_CWD: usize = 3;
 
 pub struct Inputs<'a> {
     pub width: usize,
@@ -56,6 +65,7 @@ pub struct Inputs<'a> {
     /// No reading since a compaction reset it.
     pub context_unmeasured: bool,
     pub usage: Option<Usage>,
+    pub weekly: Option<Usage>,
 }
 
 /// The chosen forms; an empty form or string is hidden.
@@ -66,6 +76,7 @@ pub struct Fitted {
     pub cwd: String,
     pub context: Form,
     pub usage: Form,
+    pub weekly: Form,
 }
 
 struct Segment {
@@ -90,6 +101,7 @@ impl Segment {
 pub fn fit(inputs: Inputs) -> Fitted {
     let quit = inputs.quit.is_some();
     let mut segments = [
+        Segment::new(weekly_forms(inputs.weekly)),
         Segment::new(usage_forms(inputs.usage)),
         Segment::new(context_forms(inputs.tokens, inputs.context_unmeasured)),
     ];
@@ -124,7 +136,7 @@ pub fn fit(inputs: Inputs) -> Fitted {
         .rev()
         .find(|&cells| total(&segments, lead + cells) <= inputs.width)
         .unwrap_or(0);
-    let [usage, context] = segments.map(|segment| segment.current());
+    let [weekly, usage, context] = segments.map(|segment| segment.current());
     Fitted {
         lead: lead > 0,
         cwd: if quit {
@@ -134,14 +146,15 @@ pub fn fit(inputs: Inputs) -> Fitted {
         },
         context,
         usage,
+        weekly,
     }
 }
 
 /// The whole row's cells with a `cwd`-cell cwd: left side, one-cell spacer, right side.
-fn total(segments: &[Segment; 2], cwd: usize) -> usize {
-    let [usage, context] = segments.each_ref().map(Segment::width);
-    let sep = GAUGE_SEP.width() * usize::from(usage > 0 && context > 0);
-    let right = usage + context + sep;
+fn total(segments: &[Segment; 3], cwd: usize) -> usize {
+    let gauges = segments.each_ref().map(Segment::width);
+    let shown = gauges.iter().filter(|width| **width > 0).count();
+    let right = gauges.iter().sum::<usize>() + GAUGE_SEP.width() * shown.saturating_sub(1);
     cwd + right + usize::from(cwd > 0 && right > 0)
 }
 

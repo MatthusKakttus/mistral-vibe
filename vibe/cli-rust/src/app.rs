@@ -242,6 +242,9 @@ pub struct Session {
     /// Artifacts whose status changed since the modal was last open; the bar marks them.
     pub artifacts_unseen: std::collections::HashSet<String>,
     pub stats: crate::server::SessionStats,
+    /// The active model's configured name (`activeModel.name`, e.g. `deeprelay/glm-5.4`), which
+    /// names its provider; absent until a runtime snapshot lands and on an older server.
+    pub active_model_name: Option<String>,
     pub startup_config: StartupConfig,
     pub startup_error: Option<String>,
     /// The `--continue`/`--resume` intent, consumed once after `ready`.
@@ -1096,6 +1099,8 @@ pub struct App {
     pub telemetry_tx: Option<tokio::sync::mpsc::Sender<crate::telemetry::TelemetryEvent>>,
     /// Identity and account reads reused by `/whoami`.
     pub whoami: WhoamiCache,
+    /// The DeepRelay plan's weekly input-token use, once its billing read lands.
+    pub weekly: Option<crate::weekly_quota::Weekly>,
     /// Handle to the `/stress` firehose task, or `None` when it is off. A second
     /// `/stress` aborts it.
     pub stress: Option<tokio::task::JoinHandle<()>>,
