@@ -18,7 +18,8 @@ pub struct Usage {
     pub percent: f64,
     /// Usage past 100% is billed instead of paused.
     pub payg: bool,
-    /// How much of the month before the reset has passed, in percent; `None` without a reset date.
+    /// How much of the billing period before its reset has passed, in percent; `None` without
+    /// a period to mark.
     pub elapsed: Option<f64>,
 }
 

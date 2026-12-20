@@ -3,6 +3,7 @@
 use serde_json::Value;
 
 use crate::app::App;
+use crate::clock;
 use crate::ui::footer_gauge::Usage;
 use crate::ui_event::UiEvent;
 
@@ -18,6 +19,8 @@ const PROVIDER: &str = "deeprelay/";
 pub struct Weekly {
     pub model: String,
     pub percent: Option<f64>,
+    /// How far the week had run when it was read, to mark the bar's track.
+    pub elapsed: Option<f64>,
     /// Whether a turn was running when it was read, so a turn's start and end each re-read.
     pub generating: bool,
 }
@@ -31,8 +34,7 @@ pub fn gauge(app: &App) -> Option<Usage> {
     Some(Usage {
         percent: weekly.percent?,
         payg: false,
-        // A weekly allowance resets every week: no month to mark.
-        elapsed: None,
+        elapsed: weekly.elapsed,
     })
 }
 
@@ -54,10 +56,27 @@ pub fn percent(subscription: &Value) -> Option<f64> {
     (allowance > 0.0).then(|| weekly * 100.0 / allowance)
 }
 
-/// The response's weekly percentage, read with the key in `KEY_ENV`.
-async fn fetch(client: &reqwest::Client, key: &str) -> Option<f64> {
-    let response = client.get(URL).bearer_auth(key).send().await.ok()?;
-    percent(&response.json().await.ok()?)
+/// How far the plan's week has run, between `usage.week_start` and `usage.week_resets_at`.
+pub fn week_elapsed(subscription: &Value, now: f64) -> Option<f64> {
+    let start = subscription.pointer("/usage/week_start")?.as_str()?;
+    let end = subscription.pointer("/usage/week_resets_at")?.as_str()?;
+    crate::utils::datetime::elapsed_percent(start, end, now)
+}
+
+/// The response's weekly percentage and how far its week has run.
+async fn fetch(client: &reqwest::Client, key: &str) -> Option<(f64, Option<f64>)> {
+    let subscription: Value = client
+        .get(URL)
+        .bearer_auth(key)
+        .send()
+        .await
+        .ok()?
+        .json()
+        .await
+        .ok()?;
+    let percent = percent(&subscription)?;
+    let elapsed = week_elapsed(&subscription, clock::unix_now_seconds());
+    Some((percent, elapsed))
 }
 
 /// Whether this frame owes a read: the model bills the plan, and the last read describes
@@ -86,14 +105,16 @@ pub fn follow(app: &mut App) {
     };
     let model = model.to_owned();
     crate::work::spawn_daemon(async move {
-        let percent = fetch(&client, &key).await;
-        if percent.is_none() {
+        let read = fetch(&client, &key).await;
+        if read.is_none() {
             tracing::warn!("Weekly quota read failed for {model}");
         }
+        let (percent, elapsed) = read.unzip();
         let _ = tx
             .send(UiEvent::Weekly(Weekly {
                 model,
                 percent,
+                elapsed: elapsed.flatten(),
                 generating,
             }))
             .await;

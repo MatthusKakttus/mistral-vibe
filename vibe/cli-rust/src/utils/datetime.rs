@@ -17,6 +17,23 @@ pub fn format_local(ms: u64) -> String {
     format_local_pattern(ms, true)
 }
 
+/// How far `now` (Unix seconds) is between two RFC 3339 instants, in percent.
+pub fn elapsed_percent(start: &str, end: &str, now: f64) -> Option<f64> {
+    let start = parse_rfc3339(start)?.unix_timestamp() as f64;
+    let end = parse_rfc3339(end)?.unix_timestamp() as f64;
+    percent_between(start, end, now)
+}
+
+/// How far `now` (Unix seconds) is through `start`..`end` (Unix seconds), in percent.
+pub fn percent_between(start: f64, end: f64, now: f64) -> Option<f64> {
+    (end > start).then(|| ((now - start) / (end - start) * 100.0).clamp(0.0, 100.0))
+}
+
+pub(crate) fn parse_rfc3339(value: &str) -> Option<time::OffsetDateTime> {
+    use time::format_description::well_known::Rfc3339;
+    time::OffsetDateTime::parse(value, &Rfc3339).ok()
+}
+
 /// Local `%Y-%m-%d %H:%M:%S` (no zone), as the debug console stamps log entries.
 pub fn format_local_seconds(ms: u64) -> String {
     format_local_pattern(ms, false)

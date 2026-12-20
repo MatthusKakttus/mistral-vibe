@@ -22,6 +22,7 @@ fn app(percent: Option<f64>) -> App {
     app.weekly = percent.map(|percent| Weekly {
         model: MODEL.into(),
         percent: Some(percent),
+        elapsed: None,
         generating: false,
     });
     app
@@ -116,6 +117,74 @@ fn the_weekly_gauge_leads_the_usage_and_the_context() {
 }
 
 #[test]
+fn the_week_marker_counts_between_the_week_start_and_its_reset() {
+    let subscription = |start: Value, end: Value| {
+        json!({
+            "usage": {
+                "weekly_weighted_input_tokens": 37_919,
+                "week_start": start,
+                "week_resets_at": end,
+            },
+            "quota": { "input_tokens_monthly": 500_000_000 },
+        })
+    };
+    let week = || subscription(json!("2026-12-20T01:43:29Z"), json!("2026-12-27T01:43:29Z"));
+
+    // The week opens at 1 797 731 009 and closes 604 800 seconds later: its midpoint.
+    assert_eq!(
+        weekly_quota::week_elapsed(&week(), 1_797_731_009.0),
+        Some(0.0)
+    );
+    assert_eq!(
+        weekly_quota::week_elapsed(&week(), 1_797_731_009.0 + 302_400.0),
+        Some(50.0)
+    );
+    assert_eq!(
+        weekly_quota::week_elapsed(&week(), 1_798_335_809.0),
+        Some(100.0)
+    );
+    assert_eq!(
+        weekly_quota::week_elapsed(&week(), 1_798_400_000.0),
+        Some(100.0),
+        "a week past its reset has no more to mark"
+    );
+}
+
+#[test]
+fn a_read_without_its_week_bounds_marks_no_track() {
+    assert_eq!(
+        weekly_quota::week_elapsed(
+            &json!({ "usage": { "week_start": "2026-12-20T01:43:29Z" } }),
+            1_797_731_009.0
+        ),
+        None
+    );
+    assert_eq!(
+        weekly_quota::week_elapsed(
+            &json!({ "usage": { "week_resets_at": "2026-12-27T01:43:29Z" } }),
+            1_797_731_009.0
+        ),
+        None
+    );
+}
+
+#[test]
+fn the_weekly_gauge_carries_the_part_of_its_week_already_gone() {
+    let mut app = app(Some(40.0));
+    app.weekly = Some(Weekly {
+        model: MODEL.into(),
+        percent: Some(40.0),
+        elapsed: Some(50.0),
+        generating: false,
+    });
+
+    assert_eq!(
+        weekly_quota::gauge(&app).expect("gauge").elapsed,
+        Some(50.0)
+    );
+}
+
+#[test]
 fn a_plan_gauge_reads_its_model_by_name_not_by_the_alias_the_bar_shows() {
     let mut app = app(Some(40.0));
 
@@ -136,6 +205,7 @@ fn a_read_is_stale_at_a_turn_start_and_its_end_and_for_a_new_model() {
     let read = |model: &str, generating: bool| Weekly {
         model: model.into(),
         percent: Some(40.0),
+        elapsed: None,
         generating,
     };
     let idle = read(MODEL, false);
